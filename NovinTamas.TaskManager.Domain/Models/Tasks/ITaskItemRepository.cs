@@ -6,6 +6,7 @@ namespace NovinTamas.TaskManager.Domain.Models.Tasks
     public interface ITaskItemRepository
     {
         Task<TaskItem?> GetByIdAsync(string companyId, string id);
+        Task<List<TaskItem>> GetByIdsAsync(string companyId, IEnumerable<string> ids);
         Task<string> AddAsync(TaskItem task);
         Task UpdateAsync(TaskItem task);
         Task DeleteAsync(string companyId, string id);
