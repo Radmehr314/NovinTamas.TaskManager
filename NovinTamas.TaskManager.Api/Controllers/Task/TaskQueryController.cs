@@ -1,6 +1,9 @@
 using Microsoft.AspNetCore.Mvc;
 using NovinTamas.Framework.Api;
 using NovinTamas.Framework.Application;
+using NovinTamas.Framework.Application.Exceptions;
+using NovinTamas.TaskManager.Application.Contracts.Query.Report;
+using NovinTamas.TaskManager.Application.Contracts.QueryResult.Report;
 using NovinTamas.TaskManager.Application.Contracts.Query.Task;
 using NovinTamas.TaskManager.Application.Contracts.QueryResult.Common;
 using NovinTamas.TaskManager.Application.Contracts.QueryResult.Task;
@@ -16,6 +19,14 @@ namespace NovinTamas.TaskManager.Api.Controllers.Task
         [HttpPost("GetTasks")]
         public async Task<ActionResult<PagedQueryResult<TaskSummaryResult>>> GetTasks([FromBody] GetPagedTasksQuery query)
             => Ok(await Bus.Dispatch<GetPagedTasksQuery, PagedQueryResult<TaskSummaryResult>>(query));
+
+        [HttpPost("GetAdminActivityReport")]
+        public async Task<ActionResult<AdminActivityReportResult>> GetAdminActivityReport([FromBody] GetAdminActivityReportQuery query)
+        {
+            if (!User.HasClaim("permission", "view_admin_reports"))
+                throw new UserAccessException("دسترسی مشاهده گزارش عملکرد پرسنل ندارید.");
+            return Ok(await Bus.Dispatch<GetAdminActivityReportQuery, AdminActivityReportResult>(query));
+        }
 
         [HttpPost("GetBoard")]
         public async Task<ActionResult<GetTaskBoardQueryResult>> GetBoard([FromBody] GetTaskBoardQuery query)

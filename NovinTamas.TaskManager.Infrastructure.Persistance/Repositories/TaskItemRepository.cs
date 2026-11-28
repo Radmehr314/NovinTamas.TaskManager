@@ -79,6 +79,15 @@ namespace NovinTamas.TaskManager.Infrastructure.Persistance.Repositories
             return doc == null ? null : TaskMapper.ToDomain(doc);
         }
 
+        public async Task<List<TaskItem>> GetByIdsAsync(string companyId, IEnumerable<string> ids)
+        {
+            var objectIds = ids.Where(id => ObjectId.TryParse(id, out _)).Select(ObjectId.Parse).Distinct().ToList();
+            if (objectIds.Count == 0) return new List<TaskItem>();
+
+            var docs = await _collection.Find(F.And(F.Eq(x => x.CompanyId, companyId), F.In(x => x.Id, objectIds))).ToListAsync();
+            return docs.Select(TaskMapper.ToDomain).ToList();
+        }
+
         public async Task<string> AddAsync(TaskItem task)
         {
             var counters = _collection.Database.GetCollection<CounterDocument>("Counters");

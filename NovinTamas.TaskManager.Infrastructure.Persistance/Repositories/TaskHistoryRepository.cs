@@ -49,6 +49,21 @@ namespace NovinTamas.TaskManager.Infrastructure.Persistance.Repositories
             return docs.Select(HistoryMapper.ToDomain).ToList();
         }
 
+        public async Task<List<TaskHistory>> GetActivitiesAsync(string companyId, DateTime fromUtc, DateTime toUtc, IReadOnlyCollection<string>? userIds, int limit)
+        {
+            var filter = F.And(F.Eq(x => x.CompanyId, companyId), F.Gte(x => x.CreatedAt, fromUtc), F.Lt(x => x.CreatedAt, toUtc));
+            if (userIds is { Count: > 0 })
+                filter &= F.In(x => x.UserId, userIds);
+
+            var docs = await _collection
+                .Find(filter)
+                .Sort(Builders<HistoryDocument>.Sort.Descending(x => x.CreatedAt))
+                .Limit(limit)
+                .ToListAsync();
+
+            return docs.Select(HistoryMapper.ToDomain).ToList();
+        }
+
         public async Task<string> AddAsync(TaskHistory history)
         {
             var doc = HistoryMapper.ToDocument(history);
