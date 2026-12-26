@@ -1,5 +1,7 @@
+using System.Text.Json;
 using MongoDB.Bson;
 using MongoDB.Driver;
+using NovinTamas.TaskManager.Domain.Models.OutboxMessages;
 using NovinTamas.TaskManager.Domain.Common;
 using NovinTamas.TaskManager.Domain.Models.Notifications;
 using NovinTamas.TaskManager.Infrastructure.Persistance.MongoDocuments.NotificationMongo;
@@ -12,8 +14,11 @@ namespace NovinTamas.TaskManager.Infrastructure.Persistance.Repositories
 
         private static readonly FilterDefinitionBuilder<NotificationDocument> F = Builders<NotificationDocument>.Filter;
 
-        public TaskNotificationRepository(IMongoDatabase mongoDatabase)
+        private readonly IOutboxMessageRepository _outbox;
+
+        public TaskNotificationRepository(IMongoDatabase mongoDatabase, IOutboxMessageRepository outbox)
         {
+            _outbox = outbox;
             _collection = mongoDatabase.GetCollection<NotificationDocument>("TaskNotifications");
             _ = CreateIndexesAsync();
         }
@@ -42,12 +47,46 @@ namespace NovinTamas.TaskManager.Infrastructure.Persistance.Repositories
 
         public async Task AddManyAsync(IEnumerable<TaskNotification> notifications)
         {
-            var docs = notifications.Select(NotificationMapper.ToDocument).ToList();
+            var added = notifications.ToList();
+            var docs = added.Select(NotificationMapper.ToDocument).ToList();
 
             if (docs.Count == 0) return;
 
             await _collection.InsertManyAsync(docs);
+            await PublishAppNoticesAsync(added);
         }
+
+        /// <summary>The same news for the phones; without it the list in the panel still has everything.</summary>
+        private async Task PublishAppNoticesAsync(List<TaskNotification> notifications)
+        {
+            foreach (var group in notifications.GroupBy(x => new { x.CompanyId, EntityId = EntityOf(x), Title = TitleOf(x), x.Message }))
+            {
+                try
+                {
+                    await _outbox.AddAsync(new OutboxMessage
+                    {
+                        EventType = "app.notice",
+                        RoutingKey = "app.notice",
+                        Body = JsonSerializer.Serialize(new
+                        {
+                            companyId = group.Key.CompanyId,
+                            userIds = group.Select(x => x.ReceiverUserId).ToList(),
+                            type = "task",
+                            entityId = group.Key.EntityId,
+                            title = group.Key.Title,
+                            body = group.Key.Message,
+                            createdAt = DateTime.UtcNow
+                        }),
+                        CreatedAt = DateTime.UtcNow
+                    });
+                }
+                catch (MongoException) { }
+            }
+        }
+
+        private static string EntityOf(TaskNotification notification) => notification.TaskId;
+
+        private static string TitleOf(TaskNotification notification) => notification.TaskTitle;
 
         public async Task<PagedResult<TaskNotification>> GetByUserPagedAsync(string companyId, string userId, QueryOptions options, bool onlyUnread)
         {
